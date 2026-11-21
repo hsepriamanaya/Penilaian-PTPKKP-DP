@@ -497,4 +497,6 @@ function login(msg=''){
 (async()=>{if(API_URL.startsWith('GANTI'))return $('#app').innerHTML='<div class="c er">API_URL belum diisi (lihat PANDUAN).</div>';
   try{KEY=sessionStorage.getItem('sml_key')||''}catch(e){}
   if(KEY){const r=await load();if(r.ok)return shell()}login()})();
-</script></body></html>
+</script>
+<script src="ekspor_smkp.js"></script>
+</body></html>
