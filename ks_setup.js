@@ -7,7 +7,7 @@ let KSL=null,KSF='';
 /* ---------- (1) Aturan ---------- */
 function lvCard(){
   const ents=allEnt();
-  const aff=e=>MASTER.items.map(i=>({code:i.code,lost:i.methods.filter(m=>!methPoss(i,m,e)),all:i.methods.every(m=>!methPoss(i,m,e))})).filter(x=>x.lost.length)
+  const aff=e=>{const off=lvOff(e).map(x=>x.toUpperCase());return KS_ITEMS_M.filter(i=>i.levels.length&&i.levels.every(l=>off.includes(l))).map(i=>i.code)};
   const own=e=>{const v=D.cfg['lvloff_'+e];return v!==undefined&&v!=='*'};
   const cell=(k,l,on)=>`<td class="n"><input type="checkbox" data-lv="${esc(k)}|${l}" ${on?'checked':''} aria-label="${esc(k)} ${l}"></td>`;
   return`<div class="c"><h2>Level yang diikutkan dalam sampel</h2><div class="mu">Hilangkan centang pada level yang <b>tidak dilibatkan</b>. Baris <b>Bawaan umum</b> berlaku untuk semua entitas; ubah centang pada baris sebuah entitas untuk membuat pengecualian khusus entitas itu, misalnya kontraktor tanpa <b>Top Management</b> (direksi/HO). Level yang dimatikan hilang dari pilihan di kuesioner entitas tersebut, dari target sampel, skor kuesioner, dan target narasumber WWC/FGD-nya. Jawaban lama dari level itu tetap tersimpan tetapi tidak dihitung.</div>
@@ -15,7 +15,7 @@ function lvCard(){
    <tr><td><b>Bawaan umum</b></td>${LVALL.map(l=>cell('*',l,lvOn(l))).join('')}<td class="mu">semua entitas yang tidak dikecualikan</td></tr>
    ${ents.map(e=>`<tr><td title="${esc(e.nama)}">${esc(e.kode)}</td>${LVALL.map(l=>cell(e.kode,l,lvOn(l,e.kode))).join('')}<td class="mu">${own(e.kode)?'khusus':'ikut bawaan'}</td></tr>`).join('')}</table></div>
   <div class="row"><button id="lvs">Simpan level</button><span id="lvm" class="mu"></span></div>
-  ${ents.map(e=>({e,a:aff(e.kode)})).filter(x=>x.a.length).map(x=>{const na=x.a.filter(i=>i.all).map(i=>i.code),ot=x.a.filter(i=>!i.all).map(i=>i.code+' ('+i.lost.join('/')+')');return`<div class="mu">${esc(x.e.kode)}: ${na.length?`${na.length} item tidak mungkin dinilai dengan metode apa pun sehingga otomatis N/A (<b>${na.join(', ')}</b>)`:''}${na.length&&ot.length?'; ':''}${ot.length?`${ot.length} item kehilangan sebagian metode karena narasumber/penanya tidak ada (<b>${ot.join(', ')}</b>) dan dinilai lewat metode sisanya`:''}.</div>`}).join('')}</div>`}
+  ${ents.map(e=>({e,a:aff(e.kode)})).filter(x=>x.a.length).map(x=>`<div class="mu er">${esc(x.e.kode)}: item kuesioner yang seluruh levelnya dimatikan tidak terskor dari kuesioner (${x.a.join(', ')}). Nilai lewat metode lain atau override auditor.</div>`).join('')}</div>`}
 function lvBind(){
   $('#lvs').onclick=async()=>{
     const offOf=k=>LVALL.filter(l=>{const c=document.querySelector(`[data-lv="${CSS.escape(k+'|'+l)}"]`);return c&&!c.checked}),bad=['*',...allEnt().map(e=>e.kode)].find(k=>offOf(k).length>=LVALL.length);
@@ -46,15 +46,15 @@ function ksSummary(e,A,dn,ln){
   else lv.forEach(l=>{const n=DK.L[k+'|'+l]||0,t=slv(n,moeV());N+=n;T+=t;W+=t?Math.ceil(t/10):0;C+=t?Math.min(ln[k+'|'+l]||0,t):0});
   return{b,N,T,W,C}}
 function vKsPop(){
-  dkInit();const admin=ROLE==='admin',all=allEnt(),A=mkEff(DK.P,DK.T);
+  dkInit();const admin=ROLE==='admin',vedit=ROLE==='vendor'&&vPerm('pop'),all=allEnt(),A=mkEff(DK.P,DK.T);
   if(!all.some(e=>e.kode===DK.me))DK.me=all[0]&&all[0].kode;
   const dn={},ln={},tot={};(D.KS_Meta||[]).forEach(m=>{if(!lvOn(m.level,m.entitas))return;dn[m.entitas+'|'+m.departemen]=(dn[m.entitas+'|'+m.departemen]||0)+m.n;ln[m.entitas+'|'+m.level]=(ln[m.entitas+'|'+m.level]||0)+m.n;tot[m.entitas]=(tot[m.entitas]||0)+m.n});
   const rows=all.map(e=>({e,s:ksSummary(e,A,dn,ln)})),G=rows.reduce((a,r)=>({N:a.N+r.s.N,T:a.T+r.s.T,W:a.W+r.s.W,C:a.C+r.s.C,n:a.n+(tot[r.e.kode]||0)}),{N:0,T:0,W:0,C:0,n:0});
-  const sum=`<div class="c"><h2>Ringkasan sampel semua entitas</h2><div class="mu">Sampel Slovin (e = ${(moeV()*100).toFixed(0)}%) dan saran narasumber WWC/FGD (10% dari sampel, dibulatkan ke atas) mengikuti basis sampel tiap entitas. ${admin?'Klik baris untuk mengisi atau mengubahnya.':''}</div>
+  const sum=`<div class="c"><h2>Ringkasan sampel semua entitas</h2><div class="mu">Sampel Slovin (e = ${(moeV()*100).toFixed(0)}%) dan saran narasumber WWC/FGD (10% dari sampel, dibulatkan ke atas) mengikuti basis sampel tiap entitas. ${admin?'Klik baris untuk mengisi atau mengubahnya.':vedit?'Isi atau ubah populasi perusahaan Anda di bawah ringkasan ini.':''}</div>
    <div class="sc" style="margin-top:8px"><table class="dkh" id="ksum"><tr><th>Entitas</th><th>Basis sampel</th><th class="n">Populasi (N)</th><th class="n">Sampel / target</th><th class="n">Saran WWC/FGD</th><th class="n">Responden masuk</th><th class="n">Capaian</th></tr>
    ${rows.map(({e,s})=>`<tr data-e="${esc(e.kode)}" ${admin?'style="cursor:pointer"':''} class="${e.kode===DK.me&&admin?'sel':''}"><td title="${esc(e.nama)}"><b>${esc(e.kode)}</b></td><td>${s.b==='dept'?'Departemen × level':'Level jabatan'}</td><td class="n ${s.N?'':'z'}">${s.N||'·'}</td><td class="n">${s.T||'·'}</td><td class="n">${s.W||'·'}</td><td class="n">${tot[e.kode]||0}</td><td class="n ${s.T&&s.C>=s.T?'ok':''}">${s.T?Math.round(s.C/s.T*100)+'%':'—'}</td></tr>`).join('')}
    <tr><th colspan="2">Total</th><th class="n">${G.N||''}</th><th class="n">${G.T||''}</th><th class="n">${G.W||''}</th><th class="n">${G.n}</th><th class="n">${G.T?Math.round(G.C/G.T*100)+'%':''}</th></tr></table></div></div>`;
-  if(!admin){$('#v').innerHTML=sum;return}
+  if(!admin&&!vedit){$('#v').innerHTML=sum;return}
   const en=DK.me,b=ksBasis(en),lvs=LVALL.filter(l=>lvOn(l,en)),depts=dkDepts(all);
   const lvTable=`<div class="sc"><table class="dkh"><tr><th>Level jabatan</th><th class="n">Populasi (N)</th><th class="n">Sampel Slovin</th><th class="n">Saran WWC/FGD</th><th class="n">Terkumpul</th></tr>
    ${lvs.map(l=>`<tr><td>${esc(l)}</td><td class="n"><input type="number" min="0" step="1" style="width:84px" data-lp="${esc(en)}|${esc(l)}" value="${DK.L[en+'|'+l]||''}" aria-label="Populasi ${esc(l)}"></td><td class="n" data-lsl="${esc(l)}"></td><td class="n" data-lww="${esc(l)}"></td><td class="n">${ln[en+'|'+l]||0}</td></tr>`).join('')}
@@ -63,12 +63,12 @@ function vKsPop(){
   const dpTable=`<div class="mu" style="margin-bottom:6px">Isi <b>jumlah pekerja</b> tiap departemen pada tiap level. Populasi per level yang diturunkan dari tabel ini otomatis dipakai menu Wawancara &amp; FGD, kartu Progres, dan laporan Word. <b>Target manual</b> opsional menggantikan Slovin untuk departemen itu.</div>
    <div class="sc"><table class="dkh"><tr><th>Departemen</th>${lvs.map(l=>`<th class="n">${esc(l)}</th>`).join('')}<th class="n">Populasi (N)</th><th class="n">Sampel Slovin</th><th class="n">Target manual</th><th class="n">Target dipakai</th><th class="n">Saran WWC/FGD</th></tr>
    ${depts.map(d=>`<tr><td>${esc(d)}</td>${lvs.map(l=>`<td class="n"><input type="number" min="0" step="1" style="width:64px" data-pp="${esc(en)}|${esc(d)}|${esc(l)}" value="${pc(d,l)}" aria-label="${esc(d)} ${esc(l)}"></td>`).join('')}
-    <td class="n"><b data-nd="${esc(d)}"></b></td><td class="n" data-sl="${esc(d)}"></td><td class="n"><input type="number" min="0" step="1" style="width:64px" data-dt="${esc(en)}|${esc(d)}" value="${DK.T[en+'|'+d]||''}" aria-label="Target manual ${esc(d)}"></td><td class="n"><b data-ef="${esc(d)}"></b></td><td class="n" data-ww="${esc(d)}"></td></tr>`).join('')}
+    <td class="n"><b data-nd="${esc(d)}"></b></td><td class="n" data-sl="${esc(d)}"></td><td class="n"><input type="number" min="0" step="1" style="width:64px" data-dt="${esc(en)}|${esc(d)}" ${vedit?'disabled title="Target manual diatur auditor"':''} value="${DK.T[en+'|'+d]||''}" aria-label="Target manual ${esc(d)}"></td><td class="n"><b data-ef="${esc(d)}"></b></td><td class="n" data-ww="${esc(d)}"></td></tr>`).join('')}
    <tr><th>Total</th>${lvs.map(l=>`<th class="n" data-lt="${esc(l)}"></th>`).join('')}<th class="n" id="dkgN"></th><th class="n" id="dkgS"></th><th></th><th class="n" id="dkgE"></th><th class="n" id="dkgW"></th></tr></table></div>`;
   $('#v').innerHTML=`${sum}<div class="c"><h2>Isi populasi dan sampel: <span style="color:var(--ac)">${esc(en)}</span></h2>
    <div class="row"><b>Entitas</b><select id="dkme">${all.map(e=>`<option value="${esc(e.kode)}" ${e.kode===en?'selected':''}>${esc(e.kode)} — ${esc(e.nama)}</option>`).join('')}</select>
-    <b style="margin-left:10px">Basis sampel</b><label><input type="radio" name="bs" value="level" ${b==='level'?'checked':''}> Level jabatan saja</label><label><input type="radio" name="bs" value="dept" ${b==='dept'?'checked':''}> Departemen × level</label></div>
-   <div class="mu" style="margin:4px 0 8px">${b==='level'?'Sampel dihitung dari populasi tiap level jabatan (cocok untuk kontraktor yang tidak dipecah per departemen).':'Sampel dihitung per departemen dari tabel silang; populasi per level diturunkan otomatis dari tabel ini.'} Level yang diikutkan diatur di tab Aturan.</div>
+    <b style="margin-left:10px">Basis sampel</b><label><input type="radio" name="bs" value="level" ${vedit?'disabled':''} ${b==='level'?'checked':''}> Level jabatan saja</label><label><input type="radio" name="bs" value="dept" ${vedit?'disabled':''} ${b==='dept'?'checked':''}> Departemen × level</label></div>
+   <div class="mu" style="margin:4px 0 8px">${b==='level'?'Sampel dihitung dari populasi tiap level jabatan (cocok untuk kontraktor yang tidak dipecah per departemen).':'Sampel dihitung per departemen dari tabel silang; populasi per level diturunkan otomatis dari tabel ini.'} ${vedit?'Basis sampel, level yang diikutkan, dan target manual diatur auditor.':'Level yang diikutkan diatur di tab Aturan.'}</div>
    ${b==='level'?lvTable:dpTable}
    <div class="row"><button id="dks">Simpan populasi &amp; sampel</button><button class="s" id="dkr">Batalkan perubahan</button><span id="dkm2" class="mu"></span></div></div>`;
   document.querySelectorAll('#ksum tr[data-e]').forEach(tr=>tr.onclick=()=>{DK.me=tr.dataset.e;vKsPop();window.scrollTo({top:document.querySelector('#dkme').getBoundingClientRect().top+scrollY-90,behavior:'smooth'})});
@@ -83,10 +83,18 @@ function vKsPop(){
   $('#dks').onclick=async()=>{if(DK.busy)return;DK.busy=true;SAVING++;$('#dks').disabled=true;$('#dkm2').textContent='Menyimpan…';
     let r={ok:true};
     try{
+      if(vedit){   // kontraktor: kirim hanya populasi perusahaannya; server menyaring ulang berdasarkan kunci akses
+        const body={action:'vSavePop'};
+        if(DK.ld)body.levelRows=Object.keys(DK.L).filter(k=>k.startsWith(en+'|')&&DK.L[k]>0).map(k=>({level:k.slice(en.length+1),populasi:DK.L[k]}));
+        if(DK.pd.has(en))body.deptRows=Object.keys(DK.P).filter(k=>k.startsWith(en+'|')&&DK.P[k]>0).map(k=>{const a=k.split('|');return{departemen:a[1],level:a[2],populasi:DK.P[k]}});
+        r=body.levelRows||body.deptRows?await call(body):{ok:true};
+        if(r.ok&&body.levelRows)D.PopManual=body.levelRows.map(x=>({entitas:en,...x}));
+      }else{
       if(DK.bd)r=await cfgSave();
       if(r.ok&&DK.ld){const rows=Object.keys(DK.L).filter(k=>DK.L[k]>0).map(k=>{const i=k.indexOf('|');return{entitas:k.slice(0,i),level:k.slice(i+1),populasi:DK.L[k]}});r=await call({action:'savePopulasi',rows});if(r.ok)D.PopManual=rows}
       if(r.ok)for(const e of [...DK.pd]){const rows=Object.keys(DK.P).filter(k=>k.startsWith(e+'|')&&DK.P[k]>0).map(k=>{const a=k.split('|');return{departemen:a[1],level:a[2],populasi:DK.P[k]}});r=await call({action:'savePopDept',entitas:e,rows});if(!r.ok)break}
       if(r.ok&&DK.td){const rows=Object.keys(DK.T).filter(k=>DK.T[k]>0).map(k=>{const i=k.indexOf('|');return{entitas:k.slice(0,i),departemen:k.slice(i+1),target:DK.T[k]}});r=await call({action:'saveTargetKs',rows});if(r.ok)D.Target_KS=rows}
+      }
     }catch(e){r={ok:false,error:String(e)}}
     DK.busy=false;SAVING--;const bt=$('#dks');if(bt)bt.disabled=false;
     if(r.ok){D.Populasi_Dept=Object.keys(DK.P).filter(k=>DK.P[k]>0).map(k=>{const a=k.split('|');return{entitas:a[0],departemen:a[1],level:a[2],populasi:DK.P[k]}});derivePop(D);DK.dirty=false;DK.pd=new Set();DK.td=false;DK.ld=false;DK.bd=false;vKsPop();const m=$('#dkm2');if(m)m.innerHTML='<span class="ok">Tersimpan.</span>'}

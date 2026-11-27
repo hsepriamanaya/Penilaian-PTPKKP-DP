@@ -176,15 +176,7 @@ const naKey=(c,e)=>`${c}|NA|${e}`,entEl=(it,ents)=>it.iup?ents.filter(e=>e.peran
 const PROF_LIST=['Penuh','Produksi','Labor Supply'],PNA={},NOSET=new Set();Object.keys(PROFIL).forEach(k=>PNA[k]=new Set(PROFIL[k].na.map(x=>x[0])));
 const profAuto=e=>!e||e.peran==='IUP'?'Penuh':e.peran==='Labor Supply'?'Labor Supply':(e.peran==='IUJP'&&/produksi/i.test(e.lingkup||'')&&!/utama/i.test(e.lingkup||''))?'Produksi':'Penuh';
 const profOf=e=>{if(!e||e.peran==='IUP')return'Penuh';const v=D.cfg['profil_'+e.kode];return PROF_LIST.includes(v)?v:profAuto(e)};
-/* Item kuesioner yang tidak mungkin dijawab di entitas ini karena seluruh level penanyanya dimatikan (Kuesioner › Aturan). Item khusus-KS seperti itu otomatis N/A; pada item multi-metode, bagian KS dikeluarkan dari metode yang diharapkan. */
-const ksAns=(it,kode)=>(it.levels||[]).some(L=>LVALL.some(l=>l.toUpperCase()===L&&lvOn(l,kode)));
-/* Narasumber WWC/FGD yang disyaratkan master (dari teks target per item): kategori Top Management / Middle Management / Employee. Bila teks juga memuat jabatan khusus (PJO, Section Head, dst.), tidak diputuskan otomatis. */
-const W_PAT=[['Top Management',/top\s*management/i],['Middle Management',/middle\s*management/i],['Employee',/employee/i]];
-const wNeed=(it,m)=>{const t=String((it.tgt||{})[m]||'');const c=W_PAT.filter(([,r])=>r.test(t)).map(x=>x[0]);const left=W_PAT.reduce((s,[,r])=>s.replace(new RegExp(r.source,'gi'),''),t).replace(/[-\s]/g,'');return left?[]:c};
-/* Apakah metode m masih mungkin dilakukan pada entitas ini? KS: level penanya aktif. WWC/FGD: kategori narasumber yang disyaratkan masih ada. Metode lain (TD, OBS, ANL, PJ) tidak bergantung level/sampel. */
-const methPoss=(it,m,kode)=>m==='KS'?ksAns(it,kode):(m==='WWC'||m==='FGD')?(()=>{const n=wNeed(it,m);return !n.length||n.some(c=>wCats(kode).includes(c))})():true;
-const _dead={};const ksDead=kode=>{const k=kode+'|'+D.cfg.lvloff+'|'+D.cfg['lvloff_'+kode];return _dead[k]||(_dead[k]=new Set(MASTER.items.filter(i=>i.methods.every(m=>!methPoss(i,m,kode))).map(i=>i.code)))};
-const profNA=kode=>{const e=D.Entitas.find(x=>x.kode===kode);const base=e?(PNA[profOf(e)]||NOSET):NOSET,dead=ksDead(kode);return dead.size?new Set([...base,...dead]):base};
+const profNA=kode=>{const e=D.Entitas.find(x=>x.kode===kode);return e?(PNA[profOf(e)]||NOSET):NOSET};
 const isNA=(c,e)=>{const x=D.skor[naKey(c,e)];return x===0?true:x===1?false:profNA(e).has(c)};
 const naNow=(c,e)=>{const nk=naKey(c,e),x=nk in DIRTY?DIRTY[nk]:D.skor[nk];return x===0?true:x===1?false:profNA(e).has(c)};
 function setNA(c,e,on){const nk=naKey(c,e),prof=profNA(e).has(c),saved=D.skor[nk],want=on===prof?'':(on?0:1);
@@ -198,12 +190,11 @@ function consolidate(it,m,ents,ks){
   if(D.cfg.agg==='MIN'||ents.length===1)return Math.min(...v.map(x=>x.s));
   const sw=v.reduce((a,x)=>a+x.w,0);return sw?v.reduce((a,x)=>a+x.s*x.w,0)/sw:v.reduce((a,x)=>a+x.s,0)/v.length}
 function itemFinal(it,ents,ks,useOvr){
-  const meth=it.methods.filter(m=>ents.some(e=>methPoss(it,m,e.kode)));
-  const ms={};meth.forEach(m=>ms[m]=consolidate(it,m,ents,ks));
+  const ms={};it.methods.forEach(m=>ms[m]=consolidate(it,m,ents,ks));
   const vals=Object.values(ms).filter(x=>x!=null);let f=null,ov=false;
   const o=useOvr?ovrFor(it.code):null;if(o){f=o.skor;ov=true}
   else if(vals.length)f=D.cfg.itemrule==='MIN'?Math.min(...vals):Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
-  return{ms,f,ov,comp:ov?1:vals.length/Math.max(1,meth.length)}}
+  return{ms,f,ov,comp:ov?1:vals.length/it.methods.length}}
 function calc(ents,ks,useOvr=true){
   const R={items:{},params:{},inds:{},total:0};
   MASTER.items.forEach(it=>{if(it.iup&&!ents.some(e=>e.peran==='IUP'))return;if(naItem(it,ents)&&!(useOvr&&ovrFor(it.code)))return;R.items[it.code]=itemFinal(it,ents,ks,useOvr)});
@@ -226,6 +217,9 @@ const GROUPS=[['Analisis',[{id:'hasil',l:'Hasil',v:[['hasil','Ringkasan'],['band
  ['Pelaporan',[{id:'lap',l:'Laporan',v:[['lap','Data laporan'],['dok','Dokumen Word']]}]],
  ['Administrasi',[{id:'ent',l:'Pengaturan',v:[['ent','Entitas & vendor'],['atur','Penilaian & override'],['arsip','Periode & arsip'],['ekspor','Ekspor & cadangan']]}]]];
 const VEND_VIEWS=new Set(['hasil','prog','dks','ksp']);   // akun kontraktor: hanya baca, hanya data perusahaannya
+/* Izin tulis akun kontraktor: diaktifkan auditor per perusahaan (Config vperm_<KODE> = 'pop','wwc'); server menegakkan lagi */
+const vPerm=p=>ROLE==='admin'||(ROLE==='vendor'&&String((D.cfg||{})['vperm_'+((D.Entitas||[])[0]||{}).kode]||'').split(',').includes(p));
+const vAkses=()=>{const a=[vPerm('lamp')?'unduh lampiran hasil':'',vPerm('pop')?'populasi sampel':'',vPerm('wwc')?'penilaian wawancara &amp; FGD':''].filter(Boolean);return a.length?'Akses ubah yang diaktifkan auditor: '+a.join(' dan ')+'. ':''};
 const ADMIN_ONLY=new Set(['nilai','wwc','lap','dok','ekspor','ent','atur','arsip','ksat','ksi']);
 const grpOf=v=>{for(const[,its]of GROUPS)for(const it of its)if(it.v.some(x=>x[0]===v))return it;return null};
 let SUBLAST={};
@@ -238,7 +232,7 @@ function shell(){
   const admin=ROLE==='admin',vend=ROLE==='vendor';
   const iups=allEnt().filter(e=>e.peran==='IUP');
   if(SCOPE.startsWith('iup:')&&!iups.some(e=>'iup:'+e.kode===SCOPE))SCOPE='*';
-  const ok=k=>admin||(vend?VEND_VIEWS.has(k):!ADMIN_ONLY.has(k));
+  const ok=k=>admin||(vend?(VEND_VIEWS.has(k)||(k==='wwc'&&vPerm('wwc'))):!ADMIN_ONLY.has(k));
   if(!ok(TAB))TAB='hasil';
   const grp=grpOf(TAB);if(grp)SUBLAST[grp.id]=TAB;
   const nav=GROUPS.map(([g,items])=>{const its=items.map(it=>({...it,vs:it.v.filter(([k])=>ok(k))})).filter(it=>it.vs.length);return its.length?`<div class="ng"><h4>${g}</h4>${its.map(it=>{const go=SUBLAST[it.id]&&it.vs.some(x=>x[0]===SUBLAST[it.id])?SUBLAST[it.id]:it.vs[0][0];return`<button class="${grp&&grp.id===it.id?'on':''}" data-t="${go}" title="${it.l}">${ico(it.id)}<span>${it.l}</span></button>`}).join('')}</div>`:''}).join('');
@@ -247,7 +241,7 @@ function shell(){
   $('#app').innerHTML=`<div class="app ${COLL?'col':''}" id="ap"><aside class="side" id="sd"><div class="brand"><div class="mk">${MARK}</div><div><b>SML · PTPKKP</b><small>Kepdirjen Minerba<br>No. 10.K/MB.01/DJB.T/2023</small></div></div><nav>${nav}</nav>
    <div class="sf"><div class="co"><b>${esc(D.cfg.perusahaan||'Perusahaan belum diisi')}</b><small>${esc(D.cfg.periode||'Periode belum diisi')}</small></div><div class="usr"><span class="rl">${admin?'Auditor / Admin':vend?'Kontraktor · '+esc((D.Entitas[0]||{}).kode||''):'Pembaca'}</span><button class="g" id="lo" title="Keluar"><span>Keluar</span>${ico('out')}</button></div><button class="cb" id="cb" title="Ciutkan / lebarkan menu"><svg class="ic" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Ciutkan menu</span></button></div></aside><div class="scrim" id="scr"></div>
    <div class="main"><header class="top"><button class="g hb" id="hb" aria-label="Menu">☰ Menu</button><div class="sw">${vend?`<label>Perusahaan</label><b>${esc((D.Entitas[0]||{}).nama||'')}</b>`:''}<label for="sc" ${vend?'hidden':''}>Cakupan</label><select id="sc" ${vend?'hidden':''}><option value="*" ${SCOPE==='*'?'selected':''}>Seluruh grup</option>${iups.map(e=>`<option value="iup:${esc(e.kode)}" ${SCOPE==='iup:'+e.kode?'selected':''}>${esc(e.nama)} + kontraktor/vendor</option>`).join('')}<option value="custom" ${SCOPE==='custom'?'selected':''}>Pilih manual…</option></select></div><span class="sp"></span><button class="g" id="th" title="Ganti tema"></button><button class="g" id="rl">↻ Muat ulang</button></header>
-   <main class="content"><div class="ph"><h1>${pg[0]}</h1><p>${pg[1]}</p>${vend?'<div class="mu" style="margin-top:6px">Mode kontraktor: hanya menampilkan data perusahaan Anda. Data bersifat sementara hingga penilaian selesai.</div>':''}${tabs}</div>${SCOPE==='custom'?`<div class="c"><b>Entitas yang dihitung:</b> ${allEnt().map(e=>`<label style="margin-right:14px"><input type="checkbox" data-cs="${esc(e.kode)}" ${CUSTOM.includes(e.kode)?'checked':''}> ${esc(e.kode)}</label>`).join('')}</div>`:''}<div id="v"></div></main></div></div>`;
+   <main class="content"><div class="ph"><h1>${pg[0]}</h1><p>${pg[1]}</p>${vend?'<div class="mu" style="margin-top:6px">Mode kontraktor: hanya menampilkan data perusahaan Anda. '+vAkses()+'Data bersifat sementara hingga penilaian selesai.</div>':''}${tabs}</div>${SCOPE==='custom'?`<div class="c"><b>Entitas yang dihitung:</b> ${allEnt().map(e=>`<label style="margin-right:14px"><input type="checkbox" data-cs="${esc(e.kode)}" ${CUSTOM.includes(e.kode)?'checked':''}> ${esc(e.kode)}</label>`).join('')}</div>`:''}<div id="v"></div></main></div></div>`;
   applyTheme();
   $('#sc').onchange=e=>{SCOPE=e.target.value;try{sessionStorage.setItem('sml_scope',SCOPE)}catch(x){}shell()};
   document.querySelectorAll('[data-cs]').forEach(c=>c.onchange=()=>{CUSTOM=[...document.querySelectorAll('[data-cs]:checked')].map(i=>i.dataset.cs);try{sessionStorage.setItem('sml_custom',JSON.stringify(CUSTOM))}catch(x){}shell()});
@@ -259,7 +253,7 @@ function shell(){
   $('#lo').onclick=()=>logout();
   $('#cb').onclick=()=>{COLL=!COLL;try{localStorage.setItem('sml_coll',COLL?'1':'0')}catch(e){}$('#ap').classList.toggle('col',COLL)};
   $('#rl').onclick=async()=>{if(hasUnsaved()&&!confirm('Ada data yang belum tersimpan atau sedang disimpan. Muat ulang akan menghapusnya. Lanjut?'))return;DIRTY={};if(typeof WDIRTY!=='undefined')WDIRTY=false;await load();shell()};
-  ({hasil:vHasil,prog:vProg,nilai:vNilai,dks:vDks,ksat:vKsAturan,ksp:vKsPop,ksi:vKsIsi,wwc:vWwc,ent:vEnt,atur:vAturan,ekspor:vEkspor,arsip:vArsip,banding:vBanding,lap:vLaporan,dok:vDokumen})[TAB]()}
+  ({hasil:()=>{vHasil();lampBar()},prog:vProg,nilai:vNilai,dks:vDks,ksat:vKsAturan,ksp:vKsPop,ksi:vKsIsi,wwc:vWwc,ent:vEnt,atur:vAturan,ekspor:vEkspor,arsip:vArsip,banding:vBanding,lap:vLaporan,dok:vDokumen})[TAB]()}
 const pbar=(p)=>{const c=cat(p,MASTER.th_item);return`<div class="pb ${c}"><i style="width:${Math.min(100,p*100).toFixed(0)}%"></i></div>${(p*100).toFixed(0)}%`};
 const scaleBar=v=>`<div class="scale"><i style="width:50%;background:#dc2626"></i><i style="width:20%;background:#ea580c"></i><i style="width:10%;background:#ca8a04"></i><i style="width:10%;background:#16a34a"></i><i style="width:10%;background:#2563eb"></i><u style="left:${Math.max(0,Math.min(100,v*100))}%"></u></div><div class="sl"><span style="left:0">0</span><span style="left:50%">0,5</span><span style="left:70%">0,7</span><span style="left:80%">0,8</span><span style="left:90%">0,9</span><span style="left:100%">1</span></div>`;
 
@@ -344,7 +338,7 @@ function vProg(){
   const app=(it,e)=>!(it.iup&&e.peran!=='IUP')&&!isNA(it.code,e.kode);
   const done=(it,m,e)=>m==='KS'?(ks[e.kode]?.[it.code]>=1):(D.skor[`${it.code}|${m}|${e.kode}`]>=1||!!(sc[m]&&sc[m][e.kode]?.[it.code]));
   const rows=METHODS.map(m=>{const its=MASTER.items.filter(i=>i.methods.includes(m));let A=0,Dn=0;
-    const cells=ents.map(e=>{const a=its.filter(i=>app(i,e)&&methPoss(i,m,e.kode)),d=a.filter(i=>done(i,m,e)).length;A+=a.length;Dn+=d;return{a:a.length,d}});return{m,cells,A,Dn}});
+    const cells=ents.map(e=>{const a=its.filter(i=>app(i,e)),d=a.filter(i=>done(i,m,e)).length;A+=a.length;Dn+=d;return{a:a.length,d}});return{m,cells,A,Dn}});
   const sl=(N,e)=>Math.ceil(N/(1+N*e*e)),moe=+D.cfg.moe||.05,pop={},cnt={};D.Populasi.forEach(p=>pop[p.entitas+'|'+p.level]=+p.populasi||0);D.KS_Rekap.forEach(g=>cnt[g.entitas+'|'+g.level]=g.n);
   const KP=ksProgress(ents),kT=KP.T,kN=KP.N;
   const wp=m=>{let T=0,Rl=0;ents.forEach(e=>{const t=wTarget(e.kode);wCats().forEach(c=>{const r=wReal(m,e.kode,c);T+=t[c].tgt;Rl+=Math.min(r,t[c].tgt||r)})});return{T,Rl,n:wRecs(m).filter(r=>ents.some(e=>e.kode===r.entitas)).length}};
@@ -497,6 +491,4 @@ function login(msg=''){
 (async()=>{if(API_URL.startsWith('GANTI'))return $('#app').innerHTML='<div class="c er">API_URL belum diisi (lihat PANDUAN).</div>';
   try{KEY=sessionStorage.getItem('sml_key')||''}catch(e){}
   if(KEY){const r=await load();if(r.ok)return shell()}login()})();
-</script>
-<script src="ekspor_smkp.js"></script>
-</body></html>
+</script></body></html>

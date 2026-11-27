@@ -18,7 +18,7 @@ const wTags = (it, m) => { // level narasumber yang disasar item (dari kolom tar
   return r;
 };
 const wApplies = (it, m, level) => { const t = wTags(it, m); return !t.length || t.includes(level) };
-const wItems = (m, ent) => MASTER.items.filter(i => i.methods.includes(m) && !(i.iup && ent && ent.peran !== 'IUP') && !(ent && isNA(i.code, ent.kode)) && !(ent && !methPoss(i, m, ent.kode)));   /* item N/A bagi entitas tidak ikut diwawancarai */
+const wItems = (m, ent) => MASTER.items.filter(i => i.methods.includes(m) && !(i.iup && ent && ent.peran !== 'IUP') && !(ent && isNA(i.code, ent.kode)));   /* item N/A bagi entitas tidak ikut diwawancarai */
 const wRecs = (m, ent) => (D.wwc || []).filter(r => r.metode === m && (!ent || r.entitas === ent));
 const wRound = a => D.cfg.ksround === 'Dibulatkan ke bawah' ? Math.floor(a) : Math.round(a);
 
@@ -94,7 +94,7 @@ function vWwc() {
   <div class="c"><h2>Daftar ${WM === 'WWC' ? 'narasumber' : 'kelompok FGD'}</h2>${recs.length ? `<div class="sc"><table><tr><th>Tanggal</th><th>Entitas</th><th>Level</th><th>${WM === 'WWC' ? 'Jabatan / nama' : 'Kelompok / topik'}</th>${WM === 'FGD' ? '<th class="n">Peserta</th>' : ''}<th class="n">Item terisi</th><th></th></tr>
    ${recs.map(r => { const [d, n] = wDone(r), p = n ? d / n * 100 : 0; return `<tr class="${r.id === WSEL ? 'wsel' : ''}"><td>${esc(String(r.tanggal).slice(0, 10))}</td><td>${esc(r.entitas)}</td><td>${esc(r.level)}</td><td>${esc(r.jabatan || '')}${r.nama ? ` <span class="mu">· ${esc(r.nama)}</span>` : ''}</td>${WM === 'FGD' ? `<td class="n">${r.peserta || 1}</td>` : ''}<td class="n" style="min-width:110px"><div class="pb ${p >= 100 ? 'Proaktif' : p > 0 ? 'Terencana' : 'Dasar'}"><i style="width:${p}%"></i></div>${d}/${n}</td><td class="n" style="white-space:nowrap"><button data-wopen="${r.id}">${r.id === WSEL ? 'Dibuka' : 'Nilai'}</button> <button class="s" data-wdel="${r.id}">Hapus</button></td></tr>` }).join('')}</table></div>` : `<div class="empty">Belum ada ${WM === 'WWC' ? 'narasumber' : 'kelompok FGD'} tercatat. Klik <b>+ Tambah</b> di atas untuk memulai.</div>`}</div>
   <div id="wsheet"></div>
-  <div class="c"><div class="row"><h2 style="margin:0">Rekap skor ${mn} per item</h2><span style="margin-left:auto" class="row"><span id="wam" class="mu"></span><button id="wapply">Terapkan ke tab Penilaian</button></span></div>
+  <div class="c"><div class="row"><h2 style="margin:0">Rekap skor ${mn} per item</h2><span style="margin-left:auto" class="row"><span id="wam" class="mu"></span><button id="wapply">${ROLE === 'vendor' ? 'Terapkan ke penilaian' : 'Terapkan ke tab Penilaian'}</button></span></div>
    <div class="mu" style="margin:4px 0 8px">Angka = skor akhir (n = jumlah lembar yang dipakai). Sel kosong = belum ada lembar yang menilai item itu untuk entitas tersebut.</div>
    <details><summary style="cursor:pointer;font-weight:600">Tampilkan tabel rekap (${wItems(WM).length} item)</summary><div class="sc tall" style="margin-top:8px"><table class="tn"><colgroup><col style="width:62px"><col>${entSel.map(() => '<col style="width:78px">').join('')}</colgroup><tr><th class="kd">Kode</th><th class="it">Item</th>${entSel.map(e => `<th class="n">${esc(e.kode)}</th>`).join('')}</tr>
    ${wItems(WM).map(it => `<tr><td class="kd">${it.code}</td><td class="it">${esc(it.name)}</td>${entSel.map(e => { if (it.iup && e.peran !== 'IUP') return '<td class="dis"></td>'; if (isNA(it.code, e.kode)) return '<td class="n nacell">N/A</td>'; const x = sc[e.kode][it.code]; return `<td class="n">${x ? `<b>${x.s}</b> <span class="mu">n=${x.n}</span>` : ''}</td>` }).join('')}</tr>`).join('')}</table></div></details></div>`;
@@ -180,7 +180,7 @@ async function wApply(ents, sc) {
     const k = `${code}|${m}|${e.kode}`, cur = D.skor[k]; if (cur !== x.s) { if (cur != null && cur !== '') ch++; else nw++; rows.push({ item: code, metode: m, entitas: e.kode, skor: x.s, catatan: '' }) }
   }));
   // catatan gabungan per item (hanya bila catatan penilaian belum ada)
-  wItems(m).forEach(it => {
+  if (ROLE !== 'vendor') wItems(m).forEach(it => {   // catatan item bersifat bersama; kontraktor hanya menerapkan skor
     const key = `${it.code}|${m}`; if (D.cat[key]) return;
     const parts = []; wRecs(m).forEach(r => { const t = String((r.catatan || {})[it.code] || '').trim(); if (t && ents.some(e => e.kode === r.entitas)) parts.push(`[${r.entitas}·${r.level}${r.jabatan ? '·' + r.jabatan : ''}] ${t}`) });
     if (parts.length) notes.push({ item: it.code, metode: m, entitas: '_CAT', skor: '', catatan: parts.join(' | ') });
