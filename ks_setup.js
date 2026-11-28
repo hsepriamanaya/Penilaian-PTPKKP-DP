@@ -67,8 +67,8 @@ function vKsPop(){
    <tr><th>Total</th>${lvs.map(l=>`<th class="n" data-lt="${esc(l)}"></th>`).join('')}<th class="n" id="dkgN"></th><th class="n" id="dkgS"></th><th></th><th class="n" id="dkgE"></th><th class="n" id="dkgW"></th></tr></table></div>`;
   $('#v').innerHTML=`${sum}<div class="c"><h2>Isi populasi dan sampel: <span style="color:var(--ac)">${esc(en)}</span></h2>
    <div class="row"><b>Entitas</b><select id="dkme">${all.map(e=>`<option value="${esc(e.kode)}" ${e.kode===en?'selected':''}>${esc(e.kode)} — ${esc(e.nama)}</option>`).join('')}</select>
-    <b style="margin-left:10px">Basis sampel</b><label><input type="radio" name="bs" value="level" ${vedit?'disabled':''} ${b==='level'?'checked':''}> Level jabatan saja</label><label><input type="radio" name="bs" value="dept" ${vedit?'disabled':''} ${b==='dept'?'checked':''}> Departemen × level</label></div>
-   <div class="mu" style="margin:4px 0 8px">${b==='level'?'Sampel dihitung dari populasi tiap level jabatan (cocok untuk kontraktor yang tidak dipecah per departemen).':'Sampel dihitung per departemen dari tabel silang; populasi per level diturunkan otomatis dari tabel ini.'} ${vedit?'Basis sampel, level yang diikutkan, dan target manual diatur auditor.':'Level yang diikutkan diatur di tab Aturan.'}</div>
+    <b style="margin-left:10px">Basis sampel</b><label><input type="radio" name="bs" value="level" ${b==='level'?'checked':''}> Level jabatan saja</label><label><input type="radio" name="bs" value="dept" ${b==='dept'?'checked':''}> Departemen × level</label></div>
+   <div class="mu" style="margin:4px 0 8px">${b==='level'?'Sampel dihitung dari populasi tiap level jabatan (cocok untuk kontraktor yang tidak dipecah per departemen).':'Sampel dihitung per departemen dari tabel silang; populasi per level diturunkan otomatis dari tabel ini.'} ${vedit?'Anda boleh memilih basis sampel perusahaan Anda; level yang diikutkan dan target manual diatur auditor.':'Level yang diikutkan diatur di tab Aturan.'}</div>
    ${b==='level'?lvTable:dpTable}
    <div class="row"><button id="dks">Simpan populasi &amp; sampel</button><button class="s" id="dkr">Batalkan perubahan</button><span id="dkm2" class="mu"></span></div></div>`;
   document.querySelectorAll('#ksum tr[data-e]').forEach(tr=>tr.onclick=()=>{DK.me=tr.dataset.e;vKsPop();window.scrollTo({top:document.querySelector('#dkme').getBoundingClientRect().top+scrollY-90,behavior:'smooth'})});
@@ -87,7 +87,9 @@ function vKsPop(){
         const body={action:'vSavePop'};
         if(DK.ld)body.levelRows=Object.keys(DK.L).filter(k=>k.startsWith(en+'|')&&DK.L[k]>0).map(k=>({level:k.slice(en.length+1),populasi:DK.L[k]}));
         if(DK.pd.has(en))body.deptRows=Object.keys(DK.P).filter(k=>k.startsWith(en+'|')&&DK.P[k]>0).map(k=>{const a=k.split('|');return{departemen:a[1],level:a[2],populasi:DK.P[k]}});
-        r=body.levelRows||body.deptRows?await call(body):{ok:true};
+        if(DK.bd)body.basis=D.cfg['ksbasis_'+en]==='dept'?'dept':'level';
+        r=body.levelRows||body.deptRows||body.basis?await call(body):{ok:true};
+        if(r.ok&&body.basis)D.cfg0={...D.cfg0,['ksbasis_'+en]:body.basis};
         if(r.ok&&body.levelRows)D.PopManual=body.levelRows.map(x=>({entitas:en,...x}));
       }else{
       if(DK.bd)r=await cfgSave();
