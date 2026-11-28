@@ -2,7 +2,7 @@
    Alur: unduh paket analisis -> dianalisis bersama Claude terhadap TSP yang sudah ada -> impor CSV rekomendasi -> tinjau di tabel -> Simpan.
    Baris yang diimpor hanya ditambahkan ke tabel di layar; tersimpan (dan masuk laporan Word) setelah tombol Simpan ditekan. */
 const PG_COLS=['parameter','program','item','entitas','pic','tenggat','target_nilai','status'];
-function pgEnts(iup){return allEnt().filter(e=>e.kode===iup||String(e.induk||'').split(',').map(x=>x.trim()).includes(iup))}
+function pgEnts(iup){return allEnt().filter(e=>e.kode===iup||(e.peran!=='IUP'&&(!indukList(e).length||indukList(e).includes(iup))))}   // aturan sama dengan cakupan IUP di aplikasi (kontraktor tanpa induk ikut ke semua IUP)
 function pgPaket(iup){
   const ents=pgEnts(iup),R=calc(ents,ksScores()),L=(D.lap&&D.lap[iup])||{};
   const par=(r)=>Object.fromEntries(Object.entries(r.params).map(([p,x])=>[p,{nama:x.name,bobot:x.w,jumlah_item:x.n,persen:+x.pct.toFixed(3),capaian:+x.cap.toFixed(4),selisih_ke_bobot:+x.gap.toFixed(4),kategori:x.cat}]));
