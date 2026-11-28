@@ -91,6 +91,7 @@ tbody tr:nth-child(even)>td,table>tr:nth-child(even)>td{background:color-mix(in 
 <script src="dashks.js"></script>
 <script src="ks_setup.js"></script>
 <script src="vendor_ui.js"></script>
+<script src="program_ui.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="dokumen_default.js"></script>
 <script src="laporan_docx.js"></script>
@@ -253,7 +254,7 @@ function shell(){
   $('#lo').onclick=()=>logout();
   $('#cb').onclick=()=>{COLL=!COLL;try{localStorage.setItem('sml_coll',COLL?'1':'0')}catch(e){}$('#ap').classList.toggle('col',COLL)};
   $('#rl').onclick=async()=>{if(hasUnsaved()&&!confirm('Ada data yang belum tersimpan atau sedang disimpan. Muat ulang akan menghapusnya. Lanjut?'))return;DIRTY={};if(typeof WDIRTY!=='undefined')WDIRTY=false;await load();shell()};
-  ({hasil:()=>{vHasil();lampBar()},prog:vProg,nilai:vNilai,dks:vDks,ksat:vKsAturan,ksp:vKsPop,ksi:vKsIsi,wwc:vWwc,ent:vEnt,atur:vAturan,ekspor:vEkspor,arsip:vArsip,banding:vBanding,lap:vLaporan,dok:vDokumen})[TAB]()}
+  ({hasil:()=>{vHasil();lampBar()},prog:vProg,nilai:vNilai,dks:vDks,ksat:vKsAturan,ksp:vKsPop,ksi:vKsIsi,wwc:vWwc,ent:vEnt,atur:vAturan,ekspor:vEkspor,arsip:vArsip,banding:vBanding,lap:()=>{vLaporan();progTools()},dok:vDokumen})[TAB]()}
 const pbar=(p)=>{const c=cat(p,MASTER.th_item);return`<div class="pb ${c}"><i style="width:${Math.min(100,p*100).toFixed(0)}%"></i></div>${(p*100).toFixed(0)}%`};
 const scaleBar=v=>`<div class="scale"><i style="width:50%;background:#dc2626"></i><i style="width:20%;background:#ea580c"></i><i style="width:10%;background:#ca8a04"></i><i style="width:10%;background:#16a34a"></i><i style="width:10%;background:#2563eb"></i><u style="left:${Math.max(0,Math.min(100,v*100))}%"></u></div><div class="sl"><span style="left:0">0</span><span style="left:50%">0,5</span><span style="left:70%">0,7</span><span style="left:80%">0,8</span><span style="left:90%">0,9</span><span style="left:100%">1</span></div>`;
 
