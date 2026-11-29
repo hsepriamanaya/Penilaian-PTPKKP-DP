@@ -57,7 +57,7 @@ function laporanCtx(iup) {
     ents.forEach(e => { let t = 0, w = 0; LVALL.filter(l => lvOn(l, e.kode)).forEach(l => { const N = pop[e.kode + '|' + l] || 0; sN += N; if (N) { const x = slv(N); t += x; w += Math.ceil(x / 10) } }); sT += t; sW += w; sA += cn[e.kode] || 0; if (t) per.push(`${e.kode} ${w}`) });
     const samp = {}; if (sT) { samp.KS = `Jumlah responden terkumpul ${sA} dari target ${sT} (rumus Slovin, margin of error ${Math.round(moe * 100)}%, populasi ${sN} pekerja).`; samp.WWC = `Saran ${sW} narasumber (10% dari target sampel tiap level; rincian: ${per.join(', ')}).`; samp.FGD = `Peserta FGD dipilih dari narasumber yang sama; total saran WWC/FGD ${sW} orang.` }
     return {
-      samp, nama: iupE.nama || '', kode: iup, id: L.identitas || {}, ents: ents.map(e => ({ nama: e.nama, kode: e.kode, peran: e.peran, pekerja: e.pekerja })), agg: D.cfg.agg,
+      samp, nama: iupE.nama || '', kode: iup, id: L.identitas || {}, ents: ents.map(e => ({ nama: e.nama, kode: e.kode, peran: e.peran, pekerja: (+e.pekerja || 0) || (D.Populasi || []).filter(p => p.entitas === e.kode).reduce((a, p) => a + (+p.populasi || 0), 0) })), agg: D.cfg.agg,
       items, params: R.params, inds: R.inds, total: { cap: R.total, cat: R.cat }, kelengkapan: R.comp, nItems: items.length, metN, matrix, entInd, entTot, entCat, entCover,
       team: (L.tim || []).filter(m => m.nama).map(m => ({ peran: m.peran || '', nama: m.nama, jab: m.jab || '' })), sched, temuan, programs, logo: bigGet(iup, 'logo') || '', dok: DOK
     };
