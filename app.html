@@ -178,14 +178,19 @@ const PROF_LIST=['Penuh','Produksi','Labor Supply'],PNA={},NOSET=new Set();Objec
 const profAuto=e=>!e||e.peran==='IUP'?'Penuh':e.peran==='Labor Supply'?'Labor Supply':(e.peran==='IUJP'&&/produksi/i.test(e.lingkup||'')&&!/utama/i.test(e.lingkup||''))?'Produksi':'Penuh';
 const profOf=e=>{if(!e||e.peran==='IUP')return'Penuh';const v=D.cfg['profil_'+e.kode];return PROF_LIST.includes(v)?v:profAuto(e)};
 const profNA=kode=>{const e=D.Entitas.find(x=>x.kode===kode);return e?(PNA[profOf(e)]||NOSET):NOSET};
-const isNA=(c,e)=>{const x=D.skor[naKey(c,e)];return x===0?true:x===1?false:profNA(e).has(c)};
-const naNow=(c,e)=>{const nk=naKey(c,e),x=nk in DIRTY?DIRTY[nk]:D.skor[nk];return x===0?true:x===1?false:profNA(e).has(c)};
-function setNA(c,e,on){const nk=naKey(c,e),prof=profNA(e).has(c),saved=D.skor[nk],want=on===prof?'':(on?0:1);
+/* Metode per entitas: Config mtd_<KODE> = daftar metode yang TIDAK dipakai (mis. 'TD' bila dokumen ikut IUP). Item yang semua metodenya nonaktif bagi entitas otomatis N/A (bisa ditimpa dengan memilih skor). */
+const mOff=(k,m)=>(D.cfg['mtd_'+k]||'').split(',').includes(m);
+const itByCode={};MASTER.items.forEach(i=>itByCode[i.code]=i);
+const allOff=(c,k)=>{const it=itByCode[c];return !!it&&it.methods.length>0&&it.methods.every(m=>mOff(k,m))};
+const autoNA=(c,k)=>profNA(k).has(c)||allOff(c,k);
+const isNA=(c,e)=>{const x=D.skor[naKey(c,e)];return x===0?true:x===1?false:autoNA(c,e)};
+const naNow=(c,e)=>{const nk=naKey(c,e),x=nk in DIRTY?DIRTY[nk]:D.skor[nk];return x===0?true:x===1?false:autoNA(c,e)};
+function setNA(c,e,on){const nk=naKey(c,e),prof=autoNA(c,e),saved=D.skor[nk],want=on===prof?'':(on?0:1);
   if(want===''){if(saved===undefined)delete DIRTY[nk];else DIRTY[nk]=''}else{if(saved===want)delete DIRTY[nk];else DIRTY[nk]=want}}
 const naItem=(it,ents)=>{const el=entEl(it,ents);return el.length>0&&el.every(e=>isNA(it.code,e.kode))};
 function entScore(it,m,e,ks){return m==='KS'?ks[e.kode]?.[it.code]:D.skor[`${it.code}|${m}|${e.kode}`]}
 function consolidate(it,m,ents,ks){
-  const el=entEl(it,ents).filter(e=>!isNA(it.code,e.kode)),v=[];
+  const el=entEl(it,ents).filter(e=>!isNA(it.code,e.kode)&&!mOff(e.kode,m)),v=[];
   el.forEach(e=>{const s=entScore(it,m,e,ks);if(s>=1)v.push({s,w:+e.pekerja||0})});
   if(!v.length)return null;
   if(D.cfg.agg==='MIN'||ents.length===1)return Math.min(...v.map(x=>x.s));
@@ -195,7 +200,7 @@ function itemFinal(it,ents,ks,useOvr){
   const vals=Object.values(ms).filter(x=>x!=null);let f=null,ov=false;
   const o=useOvr?ovrFor(it.code):null;if(o){f=o.skor;ov=true}
   else if(vals.length)f=D.cfg.itemrule==='MIN'?Math.min(...vals):Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
-  return{ms,f,ov,comp:ov?1:vals.length/it.methods.length}}
+  return{ms,f,ov,comp:ov?1:vals.length/(it.methods.filter(m=>entEl(it,ents).some(e=>!isNA(it.code,e.kode)&&!mOff(e.kode,m))).length||it.methods.length)}}
 function calc(ents,ks,useOvr=true){
   const R={items:{},params:{},inds:{},total:0};
   MASTER.items.forEach(it=>{if(it.iup&&!ents.some(e=>e.peran==='IUP'))return;if(naItem(it,ents)&&!(useOvr&&ovrFor(it.code)))return;R.items[it.code]=itemFinal(it,ents,ks,useOvr)});
@@ -296,10 +301,11 @@ function vNilai(){
    <tr><th class="kd">Kode</th><th class="it">Item</th>${ents.map(e=>`<th class="n" title="${esc(e.nama)}">${esc(e.kode)}</th>`).join('')}<th class="n" title="Konsolidasi antar-entitas">Konsol.</th><th class="n" title="Catatan penilaian">Cat.</th><th class="n">Rubrik</th></tr>
    ${its.map(it=>{const cons=consolidate(it,METHOD,ents,ks);const nv=DIRTY['c:'+it.code+'|'+METHOD]??D.cat[it.code+'|'+METHOD]??'';return`<tr><td class="kd">${it.code}</td><td class="it">${esc(it.name)}${it.iup?' <span class="mu">(khusus IUP)</span>':''}</td>
     ${ents.map(e=>{const na=it.iup&&e.peran!=='IUP';if(na)return'<td class="dis"></td>';
-     const na1=naNow(it.code,e.kode),pn=profNA(e.kode).has(it.code);
+     if(mOff(e.kode,METHOD))return'<td class="dis" title="Metode '+METHOD+' tidak dipakai untuk '+esc(e.kode)+'">–</td>';
+     const na1=naNow(it.code,e.kode),pn=autoNA(it.code,e.kode);
      if(METHOD==='KS')return`<td class="n ${na1?'nacell':''}">${na1?'N/A':(ks[e.kode]?.[it.code]??'')}</td>`;
      const k=`${it.code}|${METHOD}|${e.kode}`,v=k in DIRTY?DIRTY[k]:(D.skor[k]??'');
-     return`<td class="n ${na1?'nacell':''}"><select data-k="${k}" title="${pn?'N/A otomatis menurut profil '+profOf(e)+'. Pilih skor bila item ini tetap dinilai untuk '+esc(e.kode):'Pilih N/A bila item ini tidak berlaku bagi '+esc(e.kode)}"><option></option>${[1,2,3,4,5].map(n=>`<option ${!na1&&v===n?'selected':''}>${n}</option>`).join('')}<option value="NA" ${na1?'selected':''}>N/A</option></select></td>`}).join('')}
+     return`<td class="n ${na1?'nacell':''}"><select data-k="${k}" title="${pn?'N/A otomatis (profil '+profOf(e)+' atau metode nonaktif). Pilih skor bila item ini tetap dinilai untuk '+esc(e.kode):'Pilih N/A bila item ini tidak berlaku bagi '+esc(e.kode)}"><option></option>${[1,2,3,4,5].map(n=>`<option ${!na1&&v===n?'selected':''}>${n}</option>`).join('')}<option value="NA" ${na1?'selected':''}>N/A</option></select></td>`}).join('')}
     <td class="n"><b>${naItem(it,ents)?'<span class="mu">N/A</span>':(cons==null?'':(+cons.toFixed(2)))}</b></td>
     <td class="n">${METHOD==='KS'?'':`<button class="s nb ${nv?'has':''}" data-n="${it.code}" title="${nv?esc(String(nv).slice(0,120)):'Tambah catatan'}">${nv?'✎':'+'}</button>`}</td>
     <td class="n"><button class="s" data-r="${it.code}">Lihat</button></td></tr>
@@ -336,10 +342,10 @@ async function saveScores(){
 function vProg(){
   const ents=activeEnt(),ks=ksScores(),R=calc(ents,ks),pct=(a,b)=>b?Math.round(a/b*100):0;
   const sc={WWC:wScores('WWC',ents),FGD:wScores('FGD',ents)};
-  const app=(it,e)=>!(it.iup&&e.peran!=='IUP')&&!isNA(it.code,e.kode);
+  const app=(it,e,m)=>!(it.iup&&e.peran!=='IUP')&&!isNA(it.code,e.kode)&&!mOff(e.kode,m);
   const done=(it,m,e)=>m==='KS'?(ks[e.kode]?.[it.code]>=1):(D.skor[`${it.code}|${m}|${e.kode}`]>=1||!!(sc[m]&&sc[m][e.kode]?.[it.code]));
   const rows=METHODS.map(m=>{const its=MASTER.items.filter(i=>i.methods.includes(m));let A=0,Dn=0;
-    const cells=ents.map(e=>{const a=its.filter(i=>app(i,e)),d=a.filter(i=>done(i,m,e)).length;A+=a.length;Dn+=d;return{a:a.length,d}});return{m,cells,A,Dn}});
+    const cells=ents.map(e=>{const a=its.filter(i=>app(i,e,m)),d=a.filter(i=>done(i,m,e)).length;A+=a.length;Dn+=d;return{a:a.length,d}});return{m,cells,A,Dn}});
   const sl=(N,e)=>Math.ceil(N/(1+N*e*e)),moe=+D.cfg.moe||.05,pop={},cnt={};D.Populasi.forEach(p=>pop[p.entitas+'|'+p.level]=+p.populasi||0);D.KS_Rekap.forEach(g=>cnt[g.entitas+'|'+g.level]=g.n);
   const KP=ksProgress(ents),kT=KP.T,kN=KP.N;
   const wp=m=>{let T=0,Rl=0;ents.forEach(e=>{const t=wTarget(e.kode);wCats().forEach(c=>{const r=wReal(m,e.kode,c);T+=t[c].tgt;Rl+=Math.min(r,t[c].tgt||r)})});return{T,Rl,n:wRecs(m).filter(r=>ents.some(e=>e.kode===r.entitas)).length}};
@@ -366,8 +372,9 @@ function vEnt(){
    <div class="sc"><table id="et"><tr><th>Kode</th><th>Nama</th><th>Peran</th><th>Lingkup</th><th>Jml pekerja</th><th>Aktif</th><th>Induk IUP</th><th title="Menentukan item yang otomatis N/A">Profil relevansi</th><th></th></tr>${E.map((e,i)=>entRow(e,i)).join('')}</table></div>
    <div class="row"><button class="s" id="ad">+ Tambah entitas</button><button id="se">Simpan entitas</button><span id="em" class="mu"></span></div></div>
    <div class="c"><h2>Profil relevansi vendor</h2><div class="mu">Profil <b>Produksi</b> dan <b>Labor Supply</b> otomatis memberi N/A pada item yang tidak berlaku bagi tipenya (usulan awal). Profil <b>Otomatis</b>: peran Labor Supply → Labor Supply; IUJP berlingkup produksi yang bukan kontraktor utama → Produksi; selain itu Penuh (semua item dinilai). Di menu Penilaian, memilih skor pada sel N/A berarti item itu tetap dinilai untuk entitas tersebut; sebaliknya sel mana pun bisa diubah menjadi N/A.</div>
-   ${Object.keys(PROFIL).map(k=>{const es=allEnt().filter(e=>profOf(e)===k).map(e=>e.kode);return`<details style="margin-top:8px"><summary><b>${k}</b> — ${PROFIL[k].na.length} item N/A${es.length?` · berlaku untuk: ${esc(es.join(', '))}`:' · belum dipakai entitas mana pun'}</summary><div class="mu">${esc(PROFIL[k].info)}</div><table><tr><th>Kode</th><th>Item</th><th>Alasan</th></tr>${PROFIL[k].na.map(([c,w])=>`<tr><td>${c}</td><td>${esc((MASTER.items.find(i=>i.code===c)||{}).name||'')}</td><td class="mu">${esc(w)}</td></tr>`).join('')}</table></details>`}).join('')}</div>${ROLE==='admin'?vkCard():''}`;
+   ${Object.keys(PROFIL).map(k=>{const es=allEnt().filter(e=>profOf(e)===k).map(e=>e.kode);return`<details style="margin-top:8px"><summary><b>${k}</b> — ${PROFIL[k].na.length} item N/A${es.length?` · berlaku untuk: ${esc(es.join(', '))}`:' · belum dipakai entitas mana pun'}</summary><div class="mu">${esc(PROFIL[k].info)}</div><table><tr><th>Kode</th><th>Item</th><th>Alasan</th></tr>${PROFIL[k].na.map(([c,w])=>`<tr><td>${c}</td><td>${esc((MASTER.items.find(i=>i.code===c)||{}).name||'')}</td><td class="mu">${esc(w)}</td></tr>`).join('')}</table></details>`}).join('')}</div>${mtdCard()}${ROLE==='admin'?vkCard():''}`;
   if(ROLE==='admin')vkBind();
+  mtdBind();
   const rd=()=>[...document.querySelectorAll('#et tr[data-i]')].map(tr=>({kode:tr.querySelector('[data-f=kode]').value.trim(),nama:tr.querySelector('[data-f=nama]').value,peran:tr.querySelector('[data-f=peran]').value,lingkup:tr.querySelector('[data-f=lingkup]').value,pekerja:+tr.querySelector('[data-f=pekerja]').value||0,aktif:tr.querySelector('[data-f=aktif]').value,induk:tr.querySelector('[data-f=induk]').value.trim()})).filter(r=>r.kode);
   document.querySelectorAll('[data-pf]').forEach(s=>s.onchange=()=>{D.cfg['profil_'+s.dataset.pf]=s.value;$('#em').textContent='Profil diubah. Klik Simpan entitas.'});
   $('#ad').onclick=()=>{D.Entitas=rd();D.Entitas.push({kode:'',nama:'',peran:'IUJP',lingkup:'',pekerja:0,aktif:'Ya',induk:''});vEnt()};
@@ -384,6 +391,12 @@ function vAturan(){
   $('#oadd').onclick=()=>{if(!$('#oa').value.trim())return $('#om').textContent='Alasan wajib diisi';{const it=$('#oi').value,u=$('#ou').value;D.ovrAll=D.ovrAll.filter(o=>!(o.item===it&&o.iup===u));D.ovrAll.push({item:it,skor:+$('#os').value,alasan:$('#oa').value,iup:u});vAturan()}};
   document.querySelectorAll('[data-ox]').forEach(b=>b.onclick=()=>{D.ovrAll.splice(+b.dataset.ox,1);vAturan()});
   $('#so').onclick=async()=>{$('#om').textContent='Menyimpan…';const r=await ovrSave();const e=$('#om');if(e)e.innerHTML=r.ok?'Tersimpan.':`<span class="er">${esc(r.error)}</span>`}}
+const MTD_ALL=['TD','KS','WWC','FGD','ANL','OBS','PJ'];
+function mtdCard(){const es=allEnt();return`<div class="c"><h2>Metode yang dipakai per entitas</h2><div class="mu">Centang = metode dipakai. Hilangkan centang bila metode itu tidak dilakukan untuk entitas tersebut, mis. <b>TD</b> untuk labor supply atau vendor yang SOP/HIRADC-nya mengikuti IUP. Item yang <b>semua</b> metodenya dimatikan otomatis N/A bagi entitas itu (dapat ditimpa dengan memilih skor di menu Penilaian). Kolom metode yang dimatikan tampil "–" dan tidak dihitung di konsolidasi, progres, dan wawancara. Klik Simpan metode untuk menyimpan.</div>
+ <div class="sc"><table id="mt2"><tr><th>Entitas</th>${MTD_ALL.map(m=>`<th class="n">${m}</th>`).join('')}</tr>${es.map(e=>`<tr><td><b>${esc(e.kode)}</b> <span class="mu">${esc(e.peran)}</span></td>${MTD_ALL.map(m=>`<td class="n"><input type="checkbox" data-mt="${esc(e.kode)}|${m}" ${mOff(e.kode,m)?'':'checked'} aria-label="${m} ${esc(e.kode)}"></td>`).join('')}</tr>`).join('')}</table></div>
+ <div class="row"><button id="mtsv">Simpan metode</button><span id="mtm" class="mu"></span></div></div>`}
+function mtdBind(){const b=$('#mtsv');if(!b)return;b.onclick=async()=>{const off={};document.querySelectorAll('[data-mt]').forEach(c=>{const[k,m]=c.dataset.mt.split('|');if(!c.checked)(off[k]=off[k]||[]).push(m)});
+  allEnt().forEach(e=>{D.cfg['mtd_'+e.kode]=(off[e.kode]||[]).join(',')});$('#mtm').textContent='Menyimpan…';const r=await cfgSave();$('#mtm').textContent=r.ok?'Tersimpan.':r.error}}
 const entRow=(e,i)=>`<tr data-i="${i}"><td><input data-f="kode" style="width:80px" value="${esc(e.kode)}"></td><td><input data-f="nama" style="width:135px" value="${esc(e.nama)}"></td><td><select data-f="peran">${['IUP','IUJP','Labor Supply','Vendor lain'].map(x=>`<option ${e.peran===x?'selected':''}>${x}</option>`).join('')}</select></td><td><input data-f="lingkup" style="width:105px" value="${esc(e.lingkup)}"></td><td><input data-f="pekerja" type="number" min="0" style="width:62px" value="${e.pekerja||0}"></td><td><select data-f="aktif"><option ${e.aktif==='Ya'?'selected':''}>Ya</option><option ${e.aktif!=='Ya'?'selected':''}>Tidak</option></select></td><td><input data-f="induk" style="width:82px" placeholder="${e.peran==='IUP'?'(IUP)':'kode IUP, mis. DP,PE'}" value="${esc(e.induk||'')}" ${e.peran==='IUP'?'disabled':''}></td><td>${e.peran==='IUP'?'<span class="mu">Penuh</span>':`<select data-pf="${esc(e.kode)}" style="width:188px"><option value="">Otomatis (${profAuto(e)})</option>${PROF_LIST.map(x=>`<option ${D.cfg['profil_'+e.kode]===x?'selected':''}>${x}</option>`).join('')}</select>`}</td><td><button class="s" data-x="${i}">Hapus</button></td></tr>`;
 const ovRow=(v,i)=>`<tr><td>${esc(v.item)}</td><td>${v.iup?esc(v.iup):'Semua'}</td><td class="n">${v.skor}</td><td>${esc(v.alasan)}</td><td><button class="s" data-ox="${i}">Hapus</button></td></tr>`;
 const sel=(k,l,o)=>`<div><div class="mu">${l}</div><select data-cf="${k}">${o.map(x=>`<option ${D.cfg[k]===x?'selected':''}>${x}</option>`).join('')}</select></div>`;
