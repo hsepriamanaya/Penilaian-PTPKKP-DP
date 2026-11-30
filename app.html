@@ -364,7 +364,23 @@ function vProg(){
    <div class="sc"><table><tr><th>Metode</th>${ents.map(e=>`<th class="n" title="${esc(e.nama)}">${esc(e.kode)}</th>`).join('')}<th class="n">Total</th></tr>
    ${rows.map(r=>`<tr><td><b>${r.m}</b> <span class="mu">${MNAME[r.m]}</span></td>${r.cells.map(c=>cc(c.d,c.a)).join('')}<td class="n"><b>${pct(r.Dn,r.A)}%</b></td></tr>`).join('')}</table></div></div>
   <div class="c"><h2>Kelengkapan per parameter</h2><div class="sc"><table><tr><th>Param.</th><th>Nama</th><th class="n">Item</th><th style="width:220px">Kelengkapan</th></tr>
-   ${Object.entries(R.params).map(([p,x])=>`<tr><td>${p}</td><td>${esc(x.name)}</td><td class="n">${x.n}</td><td>${bar(Math.round(x.comp*100))}<span class="mu">${Math.round(x.comp*100)}%</span></td></tr>`).join('')}</table></div></div>`}
+   ${Object.entries(R.params).map(([p,x])=>`<tr><td>${p}</td><td>${esc(x.name)}</td><td class="n">${x.n}</td><td>${bar(Math.round(x.comp*100))}<span class="mu">${Math.round(x.comp*100)}%</span></td></tr>`).join('')}</table></div></div>`;
+  kosongBind(R,ents,ks)}
+/* Daftar item yang belum punya skor akhir sama sekali dalam cakupan aktif + rincian entitas x metode yang masih kosong */
+function kosongRows(R,ents,ks){const out=[];
+  MASTER.items.forEach(it=>{const r=R.items[it.code];if(!r||r.f!=null)return;
+    const miss=[];entEl(it,ents).filter(e=>!isNA(it.code,e.kode)).forEach(e=>{it.methods.filter(m=>!mOff(e.kode,m)).forEach(m=>{if(!(entScore(it,m,e,ks)>=1))miss.push(e.kode+':'+m)})});
+    out.push({code:it.code,name:it.name,ind:it.param.split('.')[0],param:it.param,methods:it.methods.join('/'),miss})});return out}
+function kosongBind(R,ents,ks){const all=kosongRows(R,ents,ks);let F='*';
+  const host=document.createElement('div');host.className='c';host.id='kos';$('#v').appendChild(host);
+  const draw=()=>{const rs=all.filter(r=>F==='*'||r.ind===F);
+    host.innerHTML=`<div class="row"><h2 style="margin:0">Item belum ternilai sama sekali</h2><span class="mu" style="margin-left:auto">${all.length} item · ${esc(scopeName())}</span></div>
+    <div class="mu" style="margin:6px 0">Item di sini belum punya skor dari metode mana pun (dihitung 0 di nilai total). Kolom "Yang belum diisi" = entitas:metode yang masih kosong. N/A dan metode yang dinonaktifkan tidak dihitung.</div>
+    <div class="row"><b>Indikator</b><select id="kf"><option value="*">Semua (${all.length})</option>${[1,2,3,4].map(i=>`<option value="${i}" ${F==i?'selected':''}>${i}. ${esc(MASTER.ind[i].slice(0,40))} (${all.filter(r=>r.ind==i).length})</option>`).join('')}</select><button class="s" id="kcsv">Unduh CSV</button></div>
+    <div class="sc tall"><table><tr><th class="kd">Kode</th><th class="it">Item</th><th>Metode</th><th>Yang belum diisi</th></tr>${rs.map(r=>`<tr><td class="kd">${r.code}</td><td class="it">${esc(r.name)}</td><td>${r.methods}</td><td class="mu">${esc(r.miss.join(', '))}</td></tr>`).join('')||'<tr><td colspan="4" class="mu">Semua item sudah punya nilai.</td></tr>'}</table></div>`;
+    $('#kf').onchange=e=>{F=e.target.value;draw()};
+    $('#kcsv').onclick=()=>{const q=x=>'"'+String(x).replace(/"/g,'""')+'"',csv='\ufeff'+['kode,item,parameter,metode,belum_diisi'].concat(rs.map(r=>[r.code,r.name,r.param,r.methods,r.miss.join('; ')].map(q).join(','))).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='item_belum_ternilai.csv';a.click()}};
+  draw()}
 setInterval(()=>{if(KEY&&D&&TAB==='prog'&&!document.hidden&&!hasUnsaved()&&!window._pl){window._pl=1;load().then(r=>{window._pl=0;if(r.ok&&TAB==='prog'&&!hasUnsaved()){vProg();const e=$('#pgt');if(e)e.textContent='· '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}}).catch(()=>{window._pl=0})}},60000);
 function vEnt(){
   const E=D.Entitas;
